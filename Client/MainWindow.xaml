@@ -11,6 +11,8 @@
         <TextBox x:Name="PortBox" Text="5000" Padding="6"/>
         <Label Content="Имя пользователя" Target="{Binding ElementName=NameBox}" Margin="0,8,0,0"/>
         <TextBox x:Name="NameBox" Padding="6"/>
-        <Button Content="Подключиться" IsEnabled="False" Margin="0,20,0,0" Padding="8"/>
+        <Button x:Name="ConnectButton" Content="Подключиться" Click="ConnectButton_Click"
+                IsDefault="True" Margin="0,20,0,0" Padding="8"/>
+        <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap"/>
     </StackPanel>
 </Window>
