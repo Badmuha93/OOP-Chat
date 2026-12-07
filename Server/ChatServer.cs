@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading.Channels;
+using Shared;
 
 namespace Server;
 
@@ -22,43 +25,80 @@ public class ChatServer
 
     private async Task HandleClientAsync(TcpClient client)
     {
-        using (client)
+        using var connection = client;
+        try
         {
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, leaveOpen: true);
+            using var writer = new StreamWriter(stream, leaveOpen: true) { AutoFlush = true };
+
+            string? name = (await reader.ReadLineAsync())?.Trim();
+            if (string.IsNullOrEmpty(name))
+            {
+                await writer.WriteLineAsync("Введите имя пользователя");
+                return;
+            }
+
+            var outgoing = Channel.CreateBounded<string>(256);
+            if (!users.TryAdd(name, outgoing.Writer))
+            {
+                await writer.WriteLineAsync("Это имя уже занято");
+                return;
+            }
+
             try
             {
-                using var stream = client.GetStream();
-                using var reader = new StreamReader(stream, leaveOpen: true);
-                using var writer = new StreamWriter(stream, leaveOpen: true) { AutoFlush = true };
-
-                string? name = (await reader.ReadLineAsync())?.Trim();
-                if (string.IsNullOrEmpty(name))
-                {
-                    await writer.WriteLineAsync("Введите имя пользователя");
-                    return;
-                }
-
-                if (!users.TryAdd(name))
-                {
-                    await writer.WriteLineAsync("Это имя уже занято");
-                    return;
-                }
-
-                try
-                {
-                    await writer.WriteLineAsync("OK");
-                    Console.WriteLine($"{name} подключился");
-                    await stream.CopyToAsync(Stream.Null);
-                }
-                finally
-                {
-                    users.Remove(name);
-                    Console.WriteLine($"{name} отключился");
-                }
+                await writer.WriteLineAsync(ChatProtocol.Accepted);
+                Console.WriteLine($"{name} подключился");
+                using var stop = new CancellationTokenSource();
+                Task receive = ReceiveAsync(reader, name, stop.Token);
+                Task send = SendAsync(writer, outgoing.Reader, stop.Token);
+                await Task.WhenAny(receive, send);
+                stop.Cancel();
+                await Task.WhenAll(receive, send);
             }
-            catch (Exception ex) when (ex is IOException or SocketException)
+            finally
             {
-                Console.WriteLine($"Соединение прервано. {ex.Message}");
+                users.Remove(name);
+                Console.WriteLine($"{name} отключился");
             }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or JsonException or InvalidOperationException)
+        {
+            Console.WriteLine($"Соединение прервано. {ex.Message}");
+        }
+    }
+
+    private async Task ReceiveAsync(StreamReader reader, string name, CancellationToken token)
+    {
+        Guid sessionId = Guid.NewGuid();
+        while (await reader.ReadLineAsync(token) is string line)
+        {
+            string text = ChatProtocol.DecodeText(line).Trim();
+            if (text.Length == 0)
+                continue;
+
+            users.Broadcast(new ChatMessage
+            {
+                Id = Guid.NewGuid(),
+                SenderSessionId = sessionId,
+                SenderName = name,
+                SentAt = DateTimeOffset.UtcNow,
+                Text = text
+            });
+        }
+    }
+
+    private static async Task SendAsync(StreamWriter writer, ChannelReader<string> outgoing, CancellationToken token)
+    {
+        await foreach (string line in outgoing.ReadAllAsync(token))
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await writer.WriteLineAsync(line.AsMemory(), timeout.Token);
         }
     }
 }

@@ -1,22 +1,38 @@
+using System.Threading.Channels;
+using Shared;
+
 namespace Server;
 
 public class ConnectedUsers
 {
-    private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ChannelWriter<string>> users = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool TryAdd(string name)
+    public bool TryAdd(string name, ChannelWriter<string> outgoing)
     {
-        lock (names)
+        lock (users)
         {
-            return !string.IsNullOrWhiteSpace(name) && names.Add(name.Trim());
+            return !string.IsNullOrWhiteSpace(name) && users.TryAdd(name, outgoing);
         }
     }
 
     public void Remove(string name)
     {
-        lock (names)
+        lock (users)
         {
-            names.Remove(name.Trim());
+            users.Remove(name);
+        }
+    }
+
+    public void Broadcast(ChatMessage message)
+    {
+        string line = ChatProtocol.EncodeMessage(message);
+        lock (users)
+        {
+            foreach (var outgoing in users.Values)
+            {
+                if (!outgoing.TryWrite(line))
+                    outgoing.TryComplete();
+            }
         }
     }
 }
