@@ -41,7 +41,7 @@ public class ChatClient : IDisposable
         await socket.GetStream().WriteAsync(bytes, token);
     }
 
-    public async Task WaitForDisconnectAsync()
+    public async Task ReceiveMessagesAsync()
     {
         if (reader == null)
             throw new InvalidOperationException("Сначала подключитесь к серверу");

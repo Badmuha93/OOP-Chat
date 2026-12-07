@@ -49,7 +49,8 @@ public partial class MainWindow : Window
         ConnectButton.Content = "Отключиться";
         StatusText.Text = "Подключаемся…";
 
-        bool connected = false;
+        ChatWindow? chat = null;
+        void ChatClosed(object? sender, EventArgs e) => client?.Disconnect();
         try
         {
             string? error = await client.ConnectAsync(address, port, name);
@@ -59,9 +60,11 @@ public partial class MainWindow : Window
                 return;
             }
 
-            connected = true;
-            StatusText.Text = $"Вы подключились как {name}";
-            await client.WaitForDisconnectAsync();
+            chat = new ChatWindow(client, name);
+            chat.Closed += ChatClosed;
+            chat.Show();
+            Hide();
+            await client.ReceiveMessagesAsync();
             StatusText.Text = "Сервер закрыл соединение";
         }
         catch (OperationCanceledException)
@@ -70,7 +73,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException)
         {
-            StatusText.Text = connected
+            StatusText.Text = chat != null
                 ? "Соединение с сервером потеряно"
                 : "Ошибка соединения. Проверьте адрес, порт и доступность сервера";
         }
@@ -78,6 +81,15 @@ public partial class MainWindow : Window
         {
             if (client.DisconnectRequested)
                 StatusText.Text = "Вы отключились";
+
+            if (chat != null)
+            {
+                chat.Closed -= ChatClosed;
+                Show();
+                if (chat.IsVisible)
+                    chat.Close();
+                Activate();
+            }
 
             client.Dispose();
             client = null;
