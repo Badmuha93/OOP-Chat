@@ -1,6 +1,9 @@
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Shared;
 
 namespace Client;
 
@@ -8,6 +11,10 @@ public class ChatClient : IDisposable
 {
     private readonly TcpClient socket = new();
     private readonly CancellationTokenSource stop = new();
+    private StreamReader? reader;
+
+    public event Action<ChatMessage>? MessageReceived;
+    public bool DisconnectRequested => stop.IsCancellationRequested;
 
     public async Task<string?> ConnectAsync(IPAddress address, int port, string name)
     {
@@ -15,24 +22,42 @@ public class ChatClient : IDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
         await socket.ConnectAsync(address, port, timeout.Token);
-        var stream = socket.GetStream();
-        using var writer = new StreamWriter(stream, leaveOpen: true);
-        using var reader = new StreamReader(stream, leaveOpen: true);
-
-        await writer.WriteLineAsync(name.AsMemory(), timeout.Token);
-        await writer.FlushAsync(timeout.Token);
+        reader = new StreamReader(socket.GetStream());
+        await WriteLineAsync(name, timeout.Token);
         string response = await reader.ReadLineAsync(timeout.Token)
             ?? throw new IOException("Сервер закрыл соединение");
 
-        return response == "OK" ? null : response;
+        return response == ChatProtocol.Accepted ? null : response;
     }
 
-    public Task WaitForDisconnectAsync()
+    public Task SendAsync(string text)
     {
-        return socket.GetStream().CopyToAsync(Stream.Null, stop.Token);
+        return WriteLineAsync(ChatProtocol.EncodeText(text), stop.Token);
     }
 
-    public bool DisconnectRequested => stop.IsCancellationRequested;
+    private async Task WriteLineAsync(string line, CancellationToken token)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(line + "\n");
+        await socket.GetStream().WriteAsync(bytes, token);
+    }
+
+    public async Task WaitForDisconnectAsync()
+    {
+        if (reader == null)
+            throw new InvalidOperationException("Сначала подключитесь к серверу");
+
+        try
+        {
+            while (await reader.ReadLineAsync(stop.Token) is string line)
+            {
+                MessageReceived?.Invoke(ChatProtocol.DecodeMessage(line));
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new IOException("Некорректное сообщение от сервера", ex);
+        }
+    }
 
     public void Disconnect()
     {
@@ -41,6 +66,7 @@ public class ChatClient : IDisposable
 
     public void Dispose()
     {
+        reader?.Dispose();
         socket.Dispose();
         stop.Dispose();
     }
