@@ -20,8 +20,11 @@ public partial class ChatWindow : Window
 
     private void ShowMessage(ChatMessage message)
     {
-        Messages.Items.Add(message);
-        Messages.ScrollIntoView(message);
+        Dispatcher.Invoke(() =>
+        {
+            Messages.Items.Add(message);
+            Messages.ScrollIntoView(message);
+        });
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e)

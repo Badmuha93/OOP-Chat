@@ -50,17 +50,40 @@ public class ChatServer
             {
                 await writer.WriteLineAsync(ChatProtocol.Accepted);
                 Console.WriteLine($"{name} подключился");
+
+                BroadcastNotification($"{name} подключился к чату");
+
                 using var stop = new CancellationTokenSource();
+
                 Task receive = ReceiveAsync(reader, name, stop.Token);
                 Task send = SendAsync(writer, outgoing.Reader, stop.Token);
+
                 await Task.WhenAny(receive, send);
+
                 stop.Cancel();
-                await Task.WhenAll(receive, send);
+
+                try
+                {
+                    await Task.WhenAll(receive, send);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (IOException)
+                {
+                }
+                catch (SocketException)
+                {
+                }
             }
             finally
             {
-                users.Remove(name);
+                 users.Remove(name);
                 Console.WriteLine($"{name} отключился");
+
+                Console.WriteLine("Отправляем уведомление об отключении...");
+                BroadcastNotification($"{name} отключился от чата");
+                Console.WriteLine("Уведомление отправлено.");
             }
         }
         catch (OperationCanceledException)
@@ -70,6 +93,19 @@ public class ChatServer
         {
             Console.WriteLine($"Соединение прервано. {ex.Message}");
         }
+    }
+
+        private void BroadcastNotification(string text)
+    {
+        users.Broadcast(new ChatMessage
+        {
+            Id = Guid.NewGuid(),
+            SenderSessionId = Guid.Empty,
+            SenderName = "Система",
+            SentAt = DateTimeOffset.UtcNow,
+            Text = text,
+            IsSystemNotification = true
+        });
     }
 
     private async Task ReceiveAsync(StreamReader reader, string name, CancellationToken token)
@@ -102,3 +138,4 @@ public class ChatServer
         }
     }
 }
+

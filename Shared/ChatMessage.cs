@@ -7,4 +7,6 @@ public class ChatMessage
     public required string SenderName { get; init; }
     public required string Text { get; init; }
     public required DateTimeOffset SentAt { get; init; }
+
+    public bool IsSystemNotification { get; init; }
 }
