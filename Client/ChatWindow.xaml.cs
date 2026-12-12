@@ -12,9 +12,12 @@ public partial class ChatWindow : Window
     public ChatWindow(ChatClient client, string name)
     {
         InitializeComponent();
+
         this.client = client;
+
         UserName.Text = name;
         Title = $"Общий чат — {name}";
+
         client.MessageReceived += ShowMessage;
     }
 
@@ -22,6 +25,16 @@ public partial class ChatWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
+            // Если сообщение системное — показываем его сверху
+            if (message.IsSystemNotification)
+            {
+                ConnectionStatus.Text = message.Text;
+                ConnectionStatusPanel.Visibility = Visibility.Visible;
+
+                return;
+            }
+
+            // Обычные сообщения добавляем в историю
             Messages.Items.Add(message);
             Messages.ScrollIntoView(message);
         });
@@ -30,6 +43,7 @@ public partial class ChatWindow : Window
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
         string text = MessageBox.Text.Trim();
+
         if (text.Length == 0)
             return;
 
@@ -42,7 +56,11 @@ public partial class ChatWindow : Window
             await client.SendAsync(text);
             MessageBox.Clear();
         }
-        catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException or OperationCanceledException)
+        catch (Exception ex) when (
+            ex is IOException or
+            SocketException or
+            InvalidOperationException or
+            OperationCanceledException)
         {
             ErrorText.Text = "Не удалось отправить сообщение";
         }
@@ -62,6 +80,7 @@ public partial class ChatWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         client.MessageReceived -= ShowMessage;
+
         base.OnClosed(e);
     }
 }

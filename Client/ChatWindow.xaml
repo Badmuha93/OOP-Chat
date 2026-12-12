@@ -17,8 +17,26 @@
                     VerticalAlignment="Center" Click="Disconnect_Click"/>
             <StackPanel>
                 <TextBlock Text="Общий чат" FontSize="23" FontWeight="SemiBold"/>
-                <TextBlock x:Name="UserName" Foreground="#466078" TextTrimming="CharacterEllipsis"/>
+
+                <TextBlock x:Name="UserName"
+                    Foreground="#466078"
+                    TextTrimming="CharacterEllipsis"/>
+
+                <Border x:Name="ConnectionStatusPanel"
+                    Background="#E3F2FD"
+                    CornerRadius="5"
+                    Padding="10,6"
+                    Margin="0,8,0,0"
+                    Visibility="Collapsed">
+
+                <TextBlock x:Name="ConnectionStatus"
+                        Foreground="#24658A"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        TextAlignment="Center"/>
+                </Border>
             </StackPanel>
+            
         </DockPanel>
         <ListBox x:Name="Messages" Grid.Row="1" Padding="8" BorderBrush="#CCD5DF"
                  HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">

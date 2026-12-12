@@ -9,4 +9,6 @@ public class ChatMessage
     public required DateTimeOffset SentAt { get; init; }
 
     public bool IsSystemNotification { get; init; }
+    public bool IsUserListUpdate { get; init; }
+    public List<string>? ConnectedUsers { get; init; }
 }
