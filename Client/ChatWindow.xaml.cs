@@ -8,6 +8,8 @@ namespace Client;
 public partial class ChatWindow : Window
 {
     private readonly ChatClient client;
+    private CancellationTokenSource? notificationCts;
+    private bool isClosed;
 
     public ChatWindow(ChatClient client, string name)
     {
@@ -21,20 +23,76 @@ public partial class ChatWindow : Window
         client.MessageReceived += ShowMessage;
     }
 
-    private void ShowMessage(ChatMessage message)
+    private async void ShowMessage(ChatMessage message)
     {
-        Dispatcher.Invoke(() =>
+        if (message.IsUserListUpdate)
         {
-            // Если сообщение системное — показываем его сверху
-            if (message.IsSystemNotification)
+            await Dispatcher.InvokeAsync(() =>
             {
-                ConnectionStatus.Text = message.Text;
-                ConnectionStatusPanel.Visibility = Visibility.Visible;
+                if (isClosed)
+                    return;
 
+                UsersList.Items.Clear();
+
+                if (message.ConnectedUsers == null)
+                    return;
+
+                foreach (string user in message.ConnectedUsers)
+                {
+                    UsersList.Items.Add(user);
+                }
+            });
+
+            return;
+        }
+
+        if (message.IsSystemNotification)
+        {
+            var currentCts = new CancellationTokenSource();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (isClosed)
+                {
+                    currentCts.Cancel();
+                    return;
+                }
+
+                notificationCts?.Cancel();
+                notificationCts = currentCts;
+
+                NotificationText.Text = message.Text;
+                NotificationPanel.Visibility = Visibility.Visible;
+            });
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), currentCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                currentCts.Dispose();
                 return;
             }
 
-            // Обычные сообщения добавляем в историю
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!isClosed && ReferenceEquals(notificationCts, currentCts))
+                {
+                    NotificationPanel.Visibility = Visibility.Collapsed;
+                    notificationCts = null;
+                }
+            });
+
+            currentCts.Dispose();
+            return;
+        }
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (isClosed)
+                return;
+
             Messages.Items.Add(message);
             Messages.ScrollIntoView(message);
         });
@@ -79,6 +137,11 @@ public partial class ChatWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        isClosed = true;
+
+        notificationCts?.Cancel();
+        notificationCts = null;
+
         client.MessageReceived -= ShowMessage;
 
         base.OnClosed(e);
