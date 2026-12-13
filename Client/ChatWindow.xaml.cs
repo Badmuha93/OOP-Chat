@@ -93,6 +93,24 @@ public partial class ChatWindow : Window
             if (isClosed)
                 return;
 
+            if (message.IsDeleted || message.IsEdited)
+            {
+                for (int i = 0; i < Messages.Items.Count; i++)
+                {
+                    if (Messages.Items[i] is not ChatMessage current || current.Id != message.Id)
+                        continue;
+
+                    if (message.IsDeleted)
+                        Messages.Items.RemoveAt(i);
+                    else
+                        Messages.Items[i] = message;
+
+                    break;
+                }
+
+                return;
+            }
+
             Messages.Items.Add(message);
             Messages.ScrollIntoView(message);
         });

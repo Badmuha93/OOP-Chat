@@ -53,7 +53,12 @@
                                        FontSize="13"
                                        Text="{Binding SentAt.LocalDateTime, StringFormat={}{0:HH:mm}}"/>
 
+                            <TextBlock x:Name="EditedMark" DockPanel.Dock="Right"
+                                       Text="изменено" Foreground="#53687A" FontSize="13"
+                                       Margin="6,0,8,0" Visibility="Collapsed"/>
+
                             <TextBlock Text="{Binding SenderName}"
+                                       TextTrimming="CharacterEllipsis"
                                        FontWeight="SemiBold"
                                        Foreground="#155E86"/>
                         </DockPanel>
@@ -62,6 +67,11 @@
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,0"/>
                     </StackPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsEdited}" Value="True">
+                            <Setter TargetName="EditedMark" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

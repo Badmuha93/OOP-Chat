@@ -35,6 +35,11 @@ public class ChatClient : IDisposable
         return WriteLineAsync(ChatProtocol.EncodeText(text), stop.Token);
     }
 
+    public Task ChangeAsync(MessageChange change)
+    {
+        return WriteLineAsync(ChatProtocol.EncodeChange(change), stop.Token);
+    }
+
     private async Task WriteLineAsync(string line, CancellationToken token)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(line + "\n");
