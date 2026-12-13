@@ -74,7 +74,7 @@ public class ChatServer(IMessageStorage storage)
 
                 Console.WriteLine($"{name} подключился");
 
-                BroadcastNotification($"{name} подключился к чату");
+                users.Broadcast(CreateNotification($"{name} подключился к чату"));
                 users.BroadcastUserList();
 
                 using var stop = new CancellationTokenSource();
@@ -107,7 +107,7 @@ public class ChatServer(IMessageStorage storage)
 
                 Console.WriteLine($"{name} отключился");
 
-                BroadcastNotification($"{name} отключился от чата");
+                users.Broadcast(CreateNotification($"{name} отключился от чата"));
                 users.BroadcastUserList();
             }
         }
@@ -122,13 +122,6 @@ public class ChatServer(IMessageStorage storage)
         {
             Console.WriteLine($"Соединение прервано. {ex.Message}");
         }
-    }
-
-    private void BroadcastNotification(string text)
-    {
-        Console.WriteLine($"Отправка уведомления: {text}");
-
-        users.Broadcast(CreateNotification(text));
     }
 
     private static ChatMessage CreateNotification(string text)

@@ -27,15 +27,8 @@ public class ConnectedUsers
 
     public void BroadcastUserList()
     {
-        Console.WriteLine("Вызван BroadcastUserList");
-
         lock (users)
         {
-            List<string> names = users.Keys.ToList();
-
-            Console.WriteLine(
-                $"Участники онлайн ({names.Count}): {string.Join(", ", names)}");
-
             BroadcastCore(new ChatMessage
             {
                 Id = Guid.NewGuid(),
@@ -44,11 +37,9 @@ public class ConnectedUsers
                 SentAt = DateTimeOffset.UtcNow,
                 Text = "",
                 IsUserListUpdate = true,
-                ConnectedUsers = names
+                ConnectedUsers = users.Keys.ToList()
             });
         }
-
-        Console.WriteLine("Список участников отправлен в каналы клиентов");
     }
 
     public void Broadcast(ChatMessage message)
