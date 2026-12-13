@@ -11,6 +11,11 @@ public static class ChatProtocol
     public static string DecodeText(string line) =>
         JsonSerializer.Deserialize<string>(line) ?? throw new JsonException();
 
+    public static string EncodeChange(MessageChange change) => JsonSerializer.Serialize(change);
+
+    public static MessageChange DecodeChange(string line) =>
+        JsonSerializer.Deserialize<MessageChange>(line) ?? throw new JsonException();
+
     public static string EncodeMessage(ChatMessage message) => JsonSerializer.Serialize(message);
 
     public static ChatMessage DecodeMessage(string line) =>
