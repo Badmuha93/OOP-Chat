@@ -6,25 +6,27 @@ using Shared;
 
 namespace Server;
 
-public class ChatServer
+public class ChatServer(IMessageStorage storage)
 {
     private readonly ConnectedUsers users = new();
+    private readonly SemaphoreSlim historyLock = new(1, 1);
 
     public async Task RunAsync(int port)
     {
         using var listener = new TcpListener(IPAddress.Any, port);
         listener.Start();
+        var history = new ChatHistory(storage);
 
         Console.WriteLine($"Сервер слушает порт {port}");
 
         while (true)
         {
             TcpClient client = await listener.AcceptTcpClientAsync();
-            _ = HandleClientAsync(client);
+            _ = HandleClientAsync(client, history);
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client)
+    private async Task HandleClientAsync(TcpClient client, ChatHistory history)
     {
         using var connection = client;
 
@@ -64,9 +66,9 @@ public class ChatServer
 
                 using var stop = new CancellationTokenSource();
 
-                var messages = new SessionMessages(name);
-                Task receive = ReceiveAsync(reader, messages, outgoing.Writer, stop.Token);
-                Task send = SendAsync(writer, outgoing.Reader, messages.SessionId, stop.Token);
+                Guid sessionId = Guid.NewGuid();
+                Task receive = ReceiveAsync(reader, history, name, sessionId, outgoing.Writer, stop.Token);
+                Task send = SendAsync(writer, outgoing.Reader, sessionId, stop.Token);
 
                 await Task.WhenAny(receive, send);
 
@@ -156,18 +158,21 @@ public class ChatServer
 
     private async Task ReceiveAsync(
         StreamReader reader,
-        SessionMessages messages,
+        ChatHistory history,
+        string name,
+        Guid sessionId,
         ChannelWriter<ChatMessage> outgoing,
         CancellationToken token)
     {
         while (await reader.ReadLineAsync(token) is string line)
         {
+            await historyLock.WaitAsync(token);
             try
             {
                 if (line.TrimStart().StartsWith('{'))
                 {
                     var change = ChatProtocol.DecodeChange(line);
-                    var updated = messages.Apply(change);
+                    var updated = await history.ApplyAsync(sessionId, change);
                     if (updated != null)
                         users.Broadcast(updated);
                     else
@@ -178,11 +183,20 @@ public class ChatServer
 
                 string text = ChatProtocol.DecodeText(line).Trim();
                 if (text.Length > 0)
-                    users.Broadcast(messages.Add(text));
+                    users.Broadcast(await history.AddAsync(sessionId, name, text));
             }
             catch (JsonException)
             {
                 outgoing.TryWrite(CreateNotification("Неверный формат сообщения"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Ошибка записи истории. {ex.Message}");
+                outgoing.TryWrite(CreateNotification("Не удалось сохранить изменения на сервере"));
+            }
+            finally
+            {
+                historyLock.Release();
             }
         }
     }
