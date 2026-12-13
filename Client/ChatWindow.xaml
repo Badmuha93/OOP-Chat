@@ -82,6 +82,8 @@
                                     Margin="-5,4,0,0" Visibility="Collapsed">
                             <Button Content="Изменить" Style="{StaticResource MessageAction}"
                                     Click="Edit_Click"/>
+                            <Button Content="Удалить" Style="{StaticResource MessageAction}"
+                                    Foreground="#A02525" Margin="6,0,0,0" Click="Delete_Click"/>
                         </StackPanel>
                     </StackPanel>
                     <DataTemplate.Triggers>
@@ -89,6 +91,7 @@
                             <MultiDataTrigger.Conditions>
                                 <Condition Binding="{Binding IsOwn}" Value="True"/>
                                 <Condition Binding="{Binding ElementName=EditPanel, Path=Visibility}" Value="Collapsed"/>
+                                <Condition Binding="{Binding ElementName=DeletePanel, Path=Visibility}" Value="Collapsed"/>
                                 <Condition Binding="{Binding ElementName=SendButton, Path=IsEnabled}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="Actions" Property="Visibility" Value="Visible"/>
@@ -135,7 +138,20 @@
             <TextBlock x:Name="ErrorText" Foreground="#A02525" TextWrapping="Wrap"/>
         </StackPanel>
 
-        <DockPanel Grid.Row="3"
+        <DockPanel x:Name="DeletePanel" Grid.Row="3" Margin="0,12,0,0" Visibility="Collapsed">
+            <Button x:Name="ConfirmDeleteButton" DockPanel.Dock="Right" Content="Удалить"
+                    Foreground="White" Background="#A02525" BorderBrush="#A02525"
+                    Margin="8,0,0,0" Padding="10,6" Click="ConfirmDelete_Click"/>
+            <Button x:Name="CancelDeleteButton" DockPanel.Dock="Right" Content="Отмена"
+                    Padding="10,6" Click="CancelDelete_Click"/>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                <TextBlock Text="Удалить у всех?" FontWeight="SemiBold"/>
+                <TextBlock x:Name="DeletePreview" TextTrimming="CharacterEllipsis"
+                           FontSize="13" Foreground="#53687A" MaxHeight="20"/>
+            </StackPanel>
+        </DockPanel>
+
+        <DockPanel x:Name="Composer" Grid.Row="3"
                    Grid.Column="0"
                    Margin="0,12,0,0">
 

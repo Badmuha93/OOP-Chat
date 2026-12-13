@@ -10,6 +10,7 @@ public partial class ChatWindow : Window
 {
     private readonly ChatClient client;
     private Guid? editingId;
+    private Guid? deletingId;
     private string draft = "";
     private CancellationTokenSource? notificationCts;
     private bool isClosed;
@@ -115,7 +116,7 @@ public partial class ChatWindow : Window
             }
 
             Messages.Items.Add(message);
-            if (editingId == null)
+            if (editingId == null && deletingId == null)
                 Messages.ScrollIntoView(message);
         });
     }
@@ -148,17 +149,71 @@ public partial class ChatWindow : Window
 
     private void CancelEdit_Click(object sender, RoutedEventArgs e) => FinishEdit();
 
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ChatMessage { IsOwn: true } message })
+            return;
+
+        deletingId = message.Id;
+        ErrorText.Text = "";
+        DeletePreview.Text = message.Text;
+        Composer.Visibility = Visibility.Collapsed;
+        DeletePanel.Visibility = Visibility.Visible;
+        CancelDeleteButton.Focus();
+    }
+
+    private void FinishDelete()
+    {
+        deletingId = null;
+        DeletePreview.Text = "";
+        DeletePanel.Visibility = Visibility.Collapsed;
+        Composer.Visibility = Visibility.Visible;
+        MessageBox.Focus();
+    }
+
+    private void CancelDelete_Click(object sender, RoutedEventArgs e) => FinishDelete();
+
+    private async void ConfirmDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (deletingId is not Guid id)
+            return;
+
+        DeletePanel.IsEnabled = false;
+        try
+        {
+            await client.ChangeAsync(new MessageChange(id, ChangeType.Delete));
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException or OperationCanceledException)
+        {
+            ErrorText.Text = "Не удалось удалить сообщение";
+        }
+        finally
+        {
+            DeletePanel.IsEnabled = true;
+            FinishDelete();
+        }
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && editingId != null && SendButton.IsEnabled)
-        {
+        if (e.Key != Key.Escape)
+            return;
+
+        if (editingId != null && SendButton.IsEnabled)
             FinishEdit();
-            e.Handled = true;
-        }
+        else if (deletingId != null && DeletePanel.IsEnabled)
+            FinishDelete();
+        else
+            return;
+
+        e.Handled = true;
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
+        if (deletingId != null)
+            return;
+
         string text = MessageBox.Text.Trim();
 
         if (text.Length == 0)
