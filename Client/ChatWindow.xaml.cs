@@ -97,7 +97,7 @@ public partial class ChatWindow : Window
             if (isClosed)
                 return;
 
-            if (message.IsDeleted || message.IsEdited)
+            if (message.IsDeleted || (message.IsEdited && !message.IsHistory))
             {
                 for (int i = 0; i < Messages.Items.Count; i++)
                 {

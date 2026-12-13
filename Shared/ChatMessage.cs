@@ -9,6 +9,7 @@ public record ChatMessage
     public required DateTimeOffset SentAt { get; init; }
 
     public bool IsOwn { get; init; }
+    public bool IsHistory { get; init; }
     public bool IsEdited { get; init; }
     public bool IsDeleted { get; init; }
     public bool IsSystemNotification { get; init; }

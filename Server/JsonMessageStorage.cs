@@ -36,7 +36,18 @@ public class JsonMessageStorage(string path) : IMessageStorage
                 await JsonSerializer.SerializeAsync(file, messages);
             }
 
-            File.Move(temporary, path, overwrite: true);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, path, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when (attempt < 5 && ex is UnauthorizedAccessException or IOException)
+                {
+                    await Task.Delay(20 * (attempt + 1));
+                }
+            }
         }
         finally
         {

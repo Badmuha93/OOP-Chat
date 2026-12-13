@@ -49,7 +49,20 @@ public class ChatServer(IMessageStorage storage)
 
             var outgoing = Channel.CreateBounded<ChatMessage>(256);
 
-            if (!users.TryAdd(name, outgoing.Writer))
+            IReadOnlyList<ChatMessage> previous;
+            bool joined;
+            await historyLock.WaitAsync();
+            try
+            {
+                joined = users.TryAdd(name, outgoing.Writer);
+                previous = history.Messages;
+            }
+            finally
+            {
+                historyLock.Release();
+            }
+
+            if (!joined)
             {
                 await writer.WriteLineAsync("Это имя уже занято");
                 return;
@@ -68,7 +81,7 @@ public class ChatServer(IMessageStorage storage)
 
                 Guid sessionId = Guid.NewGuid();
                 Task receive = ReceiveAsync(reader, history, name, sessionId, outgoing.Writer, stop.Token);
-                Task send = SendAsync(writer, outgoing.Reader, sessionId, stop.Token);
+                Task send = SendAsync(writer, previous, outgoing.Reader, sessionId, stop.Token);
 
                 await Task.WhenAny(receive, send);
 
@@ -203,23 +216,30 @@ public class ChatServer(IMessageStorage storage)
 
     private static async Task SendAsync(
         StreamWriter writer,
+        IReadOnlyList<ChatMessage> previous,
         ChannelReader<ChatMessage> outgoing,
         Guid sessionId,
         CancellationToken token)
     {
+        foreach (var message in previous)
+        {
+            await SendMessageAsync(writer, message with { IsHistory = true, IsOwn = false }, token);
+        }
+
         await foreach (var message in outgoing.ReadAllAsync(token))
         {
             var item = message.SenderSessionId == sessionId
                 ? message with { IsOwn = true }
                 : message;
-            string line = ChatProtocol.EncodeMessage(item);
-
-            using var timeout =
-                CancellationTokenSource.CreateLinkedTokenSource(token);
-
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-
-            await writer.WriteLineAsync(line.AsMemory(), timeout.Token);
+            await SendMessageAsync(writer, item, token);
         }
+    }
+
+    private static async Task SendMessageAsync(StreamWriter writer, ChatMessage message, CancellationToken token)
+    {
+        string line = ChatProtocol.EncodeMessage(message);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        await writer.WriteLineAsync(line.AsMemory(), timeout.Token);
     }
 }

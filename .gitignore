@@ -4,3 +4,5 @@ obj/
 *.user
 *.suo
 /.github/upgrades/
+/Server/history/
+/Server/history-folder.txt
