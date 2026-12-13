@@ -5,10 +5,10 @@ namespace Server;
 
 public class ConnectedUsers
 {
-    private readonly Dictionary<string, ChannelWriter<string>> users =
+    private readonly Dictionary<string, ChannelWriter<ChatMessage>> users =
         new(StringComparer.OrdinalIgnoreCase);
 
-    public bool TryAdd(string name, ChannelWriter<string> outgoing)
+    public bool TryAdd(string name, ChannelWriter<ChatMessage> outgoing)
     {
         lock (users)
         {
@@ -35,13 +35,11 @@ public class ConnectedUsers
 
     public void Broadcast(ChatMessage message)
     {
-        string line = ChatProtocol.EncodeMessage(message);
-
         lock (users)
         {
             foreach (var outgoing in users.Values)
             {
-                if (!outgoing.TryWrite(line))
+                if (!outgoing.TryWrite(message))
                     outgoing.TryComplete();
             }
         }

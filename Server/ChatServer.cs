@@ -45,7 +45,7 @@ public class ChatServer
                 return;
             }
 
-            var outgoing = Channel.CreateBounded<string>(256);
+            var outgoing = Channel.CreateBounded<ChatMessage>(256);
 
             if (!users.TryAdd(name, outgoing.Writer))
             {
@@ -64,8 +64,9 @@ public class ChatServer
 
                 using var stop = new CancellationTokenSource();
 
-                Task receive = ReceiveAsync(reader, name, stop.Token);
-                Task send = SendAsync(writer, outgoing.Reader, stop.Token);
+                var messages = new SessionMessages(name);
+                Task receive = ReceiveAsync(reader, messages, outgoing.Writer, stop.Token);
+                Task send = SendAsync(writer, outgoing.Reader, messages.SessionId, stop.Token);
 
                 await Task.WhenAny(receive, send);
 
@@ -112,7 +113,12 @@ public class ChatServer
     {
         Console.WriteLine($"Отправка уведомления: {text}");
 
-        users.Broadcast(new ChatMessage
+        users.Broadcast(CreateNotification(text));
+    }
+
+    private static ChatMessage CreateNotification(string text)
+    {
+        return new ChatMessage
         {
             Id = Guid.NewGuid(),
             SenderSessionId = Guid.Empty,
@@ -120,7 +126,7 @@ public class ChatServer
             SentAt = DateTimeOffset.UtcNow,
             Text = text,
             IsSystemNotification = true
-        });
+        };
     }
 
     private void BroadcastUserList()
@@ -150,37 +156,49 @@ public class ChatServer
 
     private async Task ReceiveAsync(
         StreamReader reader,
-        string name,
+        SessionMessages messages,
+        ChannelWriter<ChatMessage> outgoing,
         CancellationToken token)
     {
-        Guid sessionId = Guid.NewGuid();
-
         while (await reader.ReadLineAsync(token) is string line)
         {
-            string text = ChatProtocol.DecodeText(line).Trim();
-
-            if (text.Length == 0)
-                continue;
-
-            users.Broadcast(new ChatMessage
+            try
             {
-                Id = Guid.NewGuid(),
-                SenderSessionId = sessionId,
-                SenderName = name,
-                SentAt = DateTimeOffset.UtcNow,
-                Text = text
-            });
+                if (line.TrimStart().StartsWith('{'))
+                {
+                    var change = ChatProtocol.DecodeChange(line);
+                    var updated = messages.Apply(change);
+                    if (updated != null)
+                        users.Broadcast(updated);
+                    else
+                        outgoing.TryWrite(CreateNotification("Нельзя изменить это сообщение"));
+
+                    continue;
+                }
+
+                string text = ChatProtocol.DecodeText(line).Trim();
+                if (text.Length > 0)
+                    users.Broadcast(messages.Add(text));
+            }
+            catch (JsonException)
+            {
+                outgoing.TryWrite(CreateNotification("Неверный формат сообщения"));
+            }
         }
     }
 
     private static async Task SendAsync(
         StreamWriter writer,
-        ChannelReader<string> outgoing,
+        ChannelReader<ChatMessage> outgoing,
+        Guid sessionId,
         CancellationToken token)
     {
-        await foreach (string line in outgoing.ReadAllAsync(token))
+        await foreach (var message in outgoing.ReadAllAsync(token))
         {
-            Console.WriteLine("Получено сообщение из канала для отправки");
+            var item = message.SenderSessionId == sessionId
+                ? message with { IsOwn = true }
+                : message;
+            string line = ChatProtocol.EncodeMessage(item);
 
             using var timeout =
                 CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -188,8 +206,6 @@ public class ChatServer
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
             await writer.WriteLineAsync(line.AsMemory(), timeout.Token);
-
-            Console.WriteLine("Сообщение отправлено клиенту");
         }
     }
 }
