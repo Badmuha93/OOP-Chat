@@ -75,7 +75,7 @@ public class ChatServer(IMessageStorage storage)
                 Console.WriteLine($"{name} подключился");
 
                 BroadcastNotification($"{name} подключился к чату");
-                BroadcastUserList();
+                users.BroadcastUserList();
 
                 using var stop = new CancellationTokenSource();
 
@@ -108,7 +108,7 @@ public class ChatServer(IMessageStorage storage)
                 Console.WriteLine($"{name} отключился");
 
                 BroadcastNotification($"{name} отключился от чата");
-                BroadcastUserList();
+                users.BroadcastUserList();
             }
         }
         catch (OperationCanceledException)
@@ -142,31 +142,6 @@ public class ChatServer(IMessageStorage storage)
             Text = text,
             IsSystemNotification = true
         };
-    }
-
-    private void BroadcastUserList()
-    {
-        Console.WriteLine("Вызван BroadcastUserList");
-
-        List<string> names = users.GetNames();
-
-        Console.WriteLine(
-            $"Участники онлайн ({names.Count}): {string.Join(", ", names)}");
-
-        var message = new ChatMessage
-        {
-            Id = Guid.NewGuid(),
-            SenderSessionId = Guid.Empty,
-            SenderName = "Система",
-            SentAt = DateTimeOffset.UtcNow,
-            Text = "",
-            IsUserListUpdate = true,
-            ConnectedUsers = names
-        };
-
-        users.Broadcast(message);
-
-        Console.WriteLine("Список участников отправлен в каналы клиентов");
     }
 
     private async Task ReceiveAsync(

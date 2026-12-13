@@ -25,23 +25,46 @@ public class ConnectedUsers
         }
     }
 
-    public List<string> GetNames()
+    public void BroadcastUserList()
     {
+        Console.WriteLine("Вызван BroadcastUserList");
+
         lock (users)
         {
-            return users.Keys.ToList();
+            List<string> names = users.Keys.ToList();
+
+            Console.WriteLine(
+                $"Участники онлайн ({names.Count}): {string.Join(", ", names)}");
+
+            BroadcastCore(new ChatMessage
+            {
+                Id = Guid.NewGuid(),
+                SenderSessionId = Guid.Empty,
+                SenderName = "Система",
+                SentAt = DateTimeOffset.UtcNow,
+                Text = "",
+                IsUserListUpdate = true,
+                ConnectedUsers = names
+            });
         }
+
+        Console.WriteLine("Список участников отправлен в каналы клиентов");
     }
 
     public void Broadcast(ChatMessage message)
     {
         lock (users)
         {
-            foreach (var outgoing in users.Values)
-            {
-                if (!outgoing.TryWrite(message))
-                    outgoing.TryComplete();
-            }
+            BroadcastCore(message);
+        }
+    }
+
+    private void BroadcastCore(ChatMessage message)
+    {
+        foreach (var outgoing in users.Values)
+        {
+            if (!outgoing.TryWrite(message))
+                outgoing.TryComplete();
         }
     }
 }
