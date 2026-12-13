@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Sockets;
 using System.Windows;
+using System.Windows.Input;
 using Shared;
 
 namespace Client;
@@ -8,6 +9,8 @@ namespace Client;
 public partial class ChatWindow : Window
 {
     private readonly ChatClient client;
+    private Guid? editingId;
+    private string draft = "";
     private CancellationTokenSource? notificationCts;
     private bool isClosed;
 
@@ -112,8 +115,46 @@ public partial class ChatWindow : Window
             }
 
             Messages.Items.Add(message);
-            Messages.ScrollIntoView(message);
+            if (editingId == null)
+                Messages.ScrollIntoView(message);
         });
+    }
+
+    private void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ChatMessage { IsOwn: true } message })
+            return;
+
+        draft = MessageBox.Text;
+        editingId = message.Id;
+        EditPanel.Visibility = Visibility.Visible;
+        SendButton.Content = "Сохранить";
+        ErrorText.Text = "";
+        MessageBox.Text = message.Text;
+        MessageBox.Focus();
+        MessageBox.CaretIndex = MessageBox.Text.Length;
+    }
+
+    private void FinishEdit()
+    {
+        editingId = null;
+        EditPanel.Visibility = Visibility.Collapsed;
+        SendButton.Content = "Отправить";
+        ErrorText.Text = "";
+        MessageBox.Text = draft;
+        MessageBox.Focus();
+        MessageBox.CaretIndex = draft.Length;
+    }
+
+    private void CancelEdit_Click(object sender, RoutedEventArgs e) => FinishEdit();
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && editingId != null && SendButton.IsEnabled)
+        {
+            FinishEdit();
+            e.Handled = true;
+        }
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e)
@@ -121,16 +162,29 @@ public partial class ChatWindow : Window
         string text = MessageBox.Text.Trim();
 
         if (text.Length == 0)
+        {
+            if (editingId != null)
+                ErrorText.Text = "Введите текст сообщения";
             return;
+        }
 
         SendButton.IsEnabled = false;
+        CancelEditButton.IsEnabled = false;
         MessageBox.IsReadOnly = true;
         ErrorText.Text = "";
 
         try
         {
-            await client.SendAsync(text);
-            MessageBox.Clear();
+            if (editingId is Guid id)
+            {
+                await client.ChangeAsync(new MessageChange(id, ChangeType.Edit, text));
+                FinishEdit();
+            }
+            else
+            {
+                await client.SendAsync(text);
+                MessageBox.Clear();
+            }
         }
         catch (Exception ex) when (
             ex is IOException or
@@ -138,12 +192,15 @@ public partial class ChatWindow : Window
             InvalidOperationException or
             OperationCanceledException)
         {
-            ErrorText.Text = "Не удалось отправить сообщение";
+            ErrorText.Text = editingId == null
+                ? "Не удалось отправить сообщение"
+                : "Не удалось сохранить изменения";
         }
         finally
         {
             MessageBox.IsReadOnly = false;
             SendButton.IsEnabled = true;
+            CancelEditButton.IsEnabled = true;
             MessageBox.Focus();
         }
     }

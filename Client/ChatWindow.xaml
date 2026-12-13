@@ -3,7 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Общий чат" Width="850" Height="520" MinWidth="550" MinHeight="320"
         WindowStartupLocation="CenterScreen" FontSize="15" Background="#F5F7FA"
-        Foreground="#192C40" FocusManager.FocusedElement="{Binding ElementName=MessageBox}">
+        Foreground="#192C40" FocusManager.FocusedElement="{Binding ElementName=MessageBox}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="MessageAction" TargetType="Button">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="#145A86"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+    </Window.Resources>
 
     <Grid Margin="20">
         <Grid.ColumnDefinitions>
@@ -66,8 +77,22 @@
                         <TextBlock Text="{Binding Text}"
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,0"/>
+
+                        <StackPanel x:Name="Actions" Orientation="Horizontal"
+                                    Margin="-5,4,0,0" Visibility="Collapsed">
+                            <Button Content="Изменить" Style="{StaticResource MessageAction}"
+                                    Click="Edit_Click"/>
+                        </StackPanel>
                     </StackPanel>
                     <DataTemplate.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsOwn}" Value="True"/>
+                                <Condition Binding="{Binding ElementName=EditPanel, Path=Visibility}" Value="Collapsed"/>
+                                <Condition Binding="{Binding ElementName=SendButton, Path=IsEnabled}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Actions" Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsEdited}" Value="True">
                             <Setter TargetName="EditedMark" Property="Visibility" Value="Visible"/>
                         </DataTrigger>
@@ -100,11 +125,15 @@
             </DockPanel>
         </Border>
 
-        <TextBlock x:Name="ErrorText"
-                   Grid.Row="2"
-                   Grid.Column="0"
-                   Foreground="#A02525"
-                   TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="2">
+            <DockPanel x:Name="EditPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                <Button x:Name="CancelEditButton" DockPanel.Dock="Right" Content="Отменить"
+                        Style="{StaticResource MessageAction}" Click="CancelEdit_Click"/>
+                <TextBlock Text="Редактирование сообщения" Foreground="#145A86"
+                           FontSize="13" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="ErrorText" Foreground="#A02525" TextWrapping="Wrap"/>
+        </StackPanel>
 
         <DockPanel Grid.Row="3"
                    Grid.Column="0"
